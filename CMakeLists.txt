@@ -128,18 +128,24 @@ if(NOT EMSCRIPTEN)
     if(MY_APP_DEPLOY_RUNTIME)
         set(_my_app_deploy_extra_args)
         if(Qt6_VERSION VERSION_GREATER_EQUAL "6.10.0")
-            # NO_PLUGINS (Qt 6.10+) skips Qt C++ plugin types (notably
-            # qmltooling, which pulls Qt6::Gui/Qt6::Quick debugger plugins into
-            # headless apps) while still deploying QmlTui QML modules via
-            # qt_deploy_qml_imports(). If you add QmlTui::Image or HTTPS TLS,
-            # replace NO_PLUGINS with: EXCLUDE_PLUGIN_TYPES qmltooling
-            list(APPEND _my_app_deploy_extra_args NO_PLUGINS)
+            # NO_PLUGINS + EXCLUDE_PLUGIN_TYPES qmltooling (Qt 6.10+) stops
+            # qmltooling debugger plugins from pulling Qt6::Gui/Qt6::Quick into
+            # headless apps (both on Linux and Windows windeployqt) while still
+            # deploying QmlTui QML modules via qt_deploy_qml_imports(). If you
+            # add QmlTui::Image or HTTPS TLS, drop NO_PLUGINS and keep
+            # EXCLUDE_PLUGIN_TYPES qmltooling.
+            list(APPEND _my_app_deploy_extra_args
+                NO_PLUGINS
+                EXCLUDE_PLUGIN_TYPES qmltooling
+            )
         elseif(WIN32)
-            # Qt 6.8-6.9 lacks NO_PLUGINS on qt_generate_deploy_qml_app_script();
-            # forward --no-plugins to windeployqt so qmltooling does not pull
-            # Qt6Gui/Qt6OpenGL/Qt6Quick into a headless terminal app.
+            # Qt 6.8-6.9 lacks NO_PLUGINS / EXCLUDE_PLUGIN_TYPES on
+            # qt_generate_deploy_qml_app_script(); pass --skip-plugin-types to
+            # windeployqt so qmltooling does not pull Qt6Gui/Qt6Quick and fail
+            # looking for a GUI platform plugin.
             list(APPEND _my_app_deploy_extra_args
                 DEPLOY_TOOL_OPTIONS
+                    --skip-plugin-types qmltooling,networkinformation,tls
                     --no-plugins
                     --no-opengl-sw
                     --no-system-d3d-compiler
