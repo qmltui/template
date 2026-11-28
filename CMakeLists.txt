@@ -126,10 +126,18 @@ if(NOT EMSCRIPTEN)
     endif()
 
     if(MY_APP_DEPLOY_RUNTIME)
+        set(_my_app_deploy_extra_args)
+        if(Qt6_VERSION VERSION_GREATER_EQUAL "6.10.0")
+            # NO_PLUGINS (Qt 6.10+) skips Qt C++ plugin types (notably
+            # qmltooling, which pulls Qt6::Gui/Qt6::Quick debugger plugins into
+            # headless apps) while still deploying QmlTui QML modules via
+            # qt_deploy_qml_imports(). If you add QmlTui::Image or HTTPS TLS,
+            # replace NO_PLUGINS with: EXCLUDE_PLUGIN_TYPES qmltooling
+            list(APPEND _my_app_deploy_extra_args NO_PLUGINS)
+        endif()
         # Exclude core C runtime / dynamic loader libs on Linux when building
         # against a distro-installed Qt under /usr (where Qt's deploy script
         # cannot ignore /usr/lib).
-        set(_my_app_deploy_extra_args)
         if(UNIX AND NOT APPLE)
             list(APPEND _my_app_deploy_extra_args
                 PRE_EXCLUDE_REGEXES
@@ -143,15 +151,9 @@ if(NOT EMSCRIPTEN)
             )
         endif()
 
-        # NO_PLUGINS skips Qt C++ plugin types (notably qmltooling, which pulls
-        # Qt6::Gui/Qt6::Quick debugger plugins into headless apps) while still
-        # deploying QmlTui QML modules via qt_deploy_qml_imports(). If you add
-        # QmlTui::Image or HTTPS TLS, replace NO_PLUGINS with:
-        #   EXCLUDE_PLUGIN_TYPES qmltooling
         qt_generate_deploy_qml_app_script(
             TARGET my_app
             OUTPUT_SCRIPT deploy_script
-            NO_PLUGINS
             NO_TRANSLATIONS
             NO_UNSUPPORTED_PLATFORM_ERROR
             DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
