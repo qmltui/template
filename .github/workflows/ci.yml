@@ -88,12 +88,14 @@ jobs:
         run: |
           qt_dir="${{ steps.install-qt.outputs.qt-root-dir }}"
           qt_dir="${qt_dir//\\//}"
+          dist_dir="${{ github.workspace }}/dist"
+          dist_dir="${dist_dir//\\//}"
           cmake -S . -B build-release -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="${qt_dir}" \
             -DBUILD_TESTING=OFF
           cmake --build build-release --parallel
-          cmake --install build-release --prefix dist
+          cmake --install build-release --prefix "${dist_dir}"
 
       - name: Verify staged deployment (Linux)
         if: runner.os == 'Linux'

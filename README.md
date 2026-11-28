@@ -66,9 +66,11 @@ ctest --preset dev
 ```sh
 cmake --preset release
 cmake --build --preset release --parallel
-cmake --install build-release --prefix dist
+cmake --install build-release --prefix "$PWD/dist"
 ./dist/bin/my_app
 ```
+
+*(Pass an absolute `--prefix` path such as `"$PWD/dist"` on POSIX or `"$PWD\dist"` in PowerShell—Qt 6.8's `qt_deploy_qt_conf()` requires an absolute install prefix.)*
 
 On native Linux and Windows builds against shared Qt 6.8+, `cmake --install` stages a relocatable directory (`dist/bin/my_app`, `dist/bin/qt.conf`, shared `QmlTui` and Qt libraries, `dist/qml/QmlTui/`, and `dist/share/licenses/`).
 
