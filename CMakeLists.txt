@@ -134,6 +134,16 @@ if(NOT EMSCRIPTEN)
             # qt_deploy_qml_imports(). If you add QmlTui::Image or HTTPS TLS,
             # replace NO_PLUGINS with: EXCLUDE_PLUGIN_TYPES qmltooling
             list(APPEND _my_app_deploy_extra_args NO_PLUGINS)
+        elseif(WIN32)
+            # Qt 6.8-6.9 lacks NO_PLUGINS on qt_generate_deploy_qml_app_script();
+            # forward --no-plugins to windeployqt so qmltooling does not pull
+            # Qt6Gui/Qt6OpenGL/Qt6Quick into a headless terminal app.
+            list(APPEND _my_app_deploy_extra_args
+                DEPLOY_TOOL_OPTIONS
+                    --no-plugins
+                    --no-opengl-sw
+                    --no-system-d3d-compiler
+            )
         endif()
         # Exclude core C runtime / dynamic loader libs on Linux when building
         # against a distro-installed Qt under /usr (where Qt's deploy script
