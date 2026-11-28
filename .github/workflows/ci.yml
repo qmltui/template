@@ -83,6 +83,102 @@ jobs:
           ctest --test-dir build --output-on-failure
           .\build\bin\qmltui-runner.exe --clock virtual --sweep --idle-ms 300 --ruler -- .\build\bin\my_app.exe
 
+      - name: Build and stage release deployment
+        shell: bash
+        run: |
+          qt_dir="${{ steps.install-qt.outputs.qt-root-dir }}"
+          qt_dir="${qt_dir//\\//}"
+          cmake -S . -B build-release -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${qt_dir}" \
+            -DBUILD_TESTING=OFF
+          cmake --build build-release --parallel
+          cmake --install build-release --prefix dist
+
+      - name: Verify staged deployment (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          qt_dir="${{ steps.install-qt.outputs.qt-root-dir }}"
+          test -x dist/bin/my_app
+          test -s dist/bin/qt.conf
+          test -n "$(find dist -path '*/QmlTui/qmldir' -print -quit)"
+          test -n "$(find dist -path '*/QmlTui/Controls/qmldir' -print -quit)"
+          test -s dist/share/licenses/my_app/LICENSE
+          test -s dist/share/licenses/QmlTui/LGPL-3.0-only.txt
+          test ! -d dist/include
+          test ! -d dist/lib/cmake
+          test -z "$(find dist/lib -name 'libc.so*' -o -name 'ld-linux*' 2>/dev/null || true)"
+          ldd_out=$(env -i PATH=/usr/bin:/bin ldd dist/bin/my_app)
+          echo "$ldd_out"
+          if echo "$ldd_out" | grep -q "not found"; then
+            echo "Unresolved shared library in staged Linux deployment" >&2
+            exit 1
+          fi
+          if echo "$ldd_out" | grep -qF "$qt_dir"; then
+            echo "Staged binary still references CI Qt path: $qt_dir" >&2
+            exit 1
+          fi
+          set +e
+          env -i PATH=/usr/bin:/bin timeout 2 dist/bin/my_app < /dev/null > deploy-run.log 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 124 ]; then
+            echo "Staged my_app exited early with code $code" >&2
+            cat deploy-run.log >&2
+            exit 1
+          fi
+
+      - name: Verify staged deployment (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x dist/bin/my_app
+          test -s dist/qml/QmlTui/qmldir
+          test -s dist/qml/QmlTui/Controls/qmldir
+          test -s dist/share/licenses/my_app/LICENSE
+          test -s dist/share/licenses/QmlTui/LGPL-3.0-only.txt
+          test ! -d dist/include
+
+      - name: Verify staged deployment (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($p in @(
+            "dist/bin/my_app.exe",
+            "dist/bin/qt.conf",
+            "dist/bin/Qt6Core.dll",
+            "dist/bin/Qt6Qml.dll",
+            "dist/bin/QmlTuiCore.dll",
+            "dist/qml/QmlTui/qmldir",
+            "dist/qml/QmlTui/Controls/qmldir",
+            "dist/share/licenses/my_app/LICENSE",
+            "dist/share/licenses/QmlTui/LGPL-3.0-only.txt"
+          )) {
+            if (-not (Test-Path $p)) { throw "Missing deployed artifact: $p" }
+          }
+          if (Test-Path "dist/include") { throw "Unexpected development headers in dist/include" }
+          $qtRoot = "${{ steps.install-qt.outputs.qt-root-dir }}" -replace '/', '\'
+          $cleanPath = (($env:PATH -split ';') | Where-Object { $_ -and -not $_.StartsWith($qtRoot, [System.StringComparison]::OrdinalIgnoreCase) }) -join ';'
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = (Resolve-Path "dist/bin/my_app.exe").Path
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.EnvironmentVariables["PATH"] = $cleanPath
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          Start-Sleep -Milliseconds 800
+          if ($proc.HasExited) {
+            $err = $proc.StandardError.ReadToEnd()
+            throw "Staged my_app.exe exited early with code $($proc.ExitCode): $err"
+          }
+          $proc.Kill()
+          $proc.WaitForExit()
+
   # Trigger manually (Actions -> CI -> Run workflow) to verify WebAssembly output.
   wasm:
     name: webassembly (xterm.js)

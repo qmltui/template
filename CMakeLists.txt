@@ -14,6 +14,7 @@ endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Qml)
 qt_standard_project_setup(REQUIRES 6.8)
 include(CTest)
+include(GNUInstallDirs)
 
 # Use an installed QmlTui package when available (unless overridden with
 # -DFETCHCONTENT_SOURCE_DIR_QMLTUI=<path>), otherwise fetch from GitHub.
@@ -83,6 +84,82 @@ target_link_libraries(my_app PRIVATE
 
 if(COMMAND qmltui_wasm_app)
     qmltui_wasm_app(my_app)
+endif()
+
+# Install & LGPL-3.0 runtime deployment.
+# Runtime bundling defaults ON for native shared desktop builds and OFF for
+# cross-compiles (such as Yocto), WebAssembly, and static Qt builds.
+set(_my_app_default_deploy ON)
+if(EMSCRIPTEN OR CMAKE_CROSSCOMPILING OR NOT QT6_IS_SHARED_LIBS_BUILD)
+    set(_my_app_default_deploy OFF)
+endif()
+option(MY_APP_DEPLOY_RUNTIME
+    "Bundle Qt and QmlTui runtime dependencies during cmake --install"
+    ${_my_app_default_deploy}
+)
+unset(_my_app_default_deploy)
+
+if(NOT EMSCRIPTEN)
+    if(NOT CMAKE_SKIP_INSTALL_RPATH AND NOT CMAKE_SKIP_RPATH)
+        if(APPLE)
+            set_target_properties(my_app PROPERTIES
+                INSTALL_RPATH "@executable_path/../${CMAKE_INSTALL_LIBDIR}"
+            )
+        elseif(UNIX)
+            set_target_properties(my_app PROPERTIES
+                INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}"
+            )
+        endif()
+    endif()
+
+    install(TARGETS my_app
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    )
+
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/my_app"
+    )
+    if(QmlTui_LICENSE_FILES)
+        install(FILES ${QmlTui_LICENSE_FILES}
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/QmlTui"
+        )
+    endif()
+
+    if(MY_APP_DEPLOY_RUNTIME)
+        # Exclude core C runtime / dynamic loader libs on Linux when building
+        # against a distro-installed Qt under /usr (where Qt's deploy script
+        # cannot ignore /usr/lib).
+        set(_my_app_deploy_extra_args)
+        if(UNIX AND NOT APPLE)
+            list(APPEND _my_app_deploy_extra_args
+                PRE_EXCLUDE_REGEXES
+                    "^ld-linux"
+                    "^libc[.]so"
+                    "^libm[.]so"
+                    "^libdl[.]so"
+                    "^libpthread[.]so"
+                    "^librt[.]so"
+                    "^libresolv[.]so"
+            )
+        endif()
+
+        # NO_PLUGINS skips Qt C++ plugin types (notably qmltooling, which pulls
+        # Qt6::Gui/Qt6::Quick debugger plugins into headless apps) while still
+        # deploying QmlTui QML modules via qt_deploy_qml_imports(). If you add
+        # QmlTui::Image or HTTPS TLS, replace NO_PLUGINS with:
+        #   EXCLUDE_PLUGIN_TYPES qmltooling
+        qt_generate_deploy_qml_app_script(
+            TARGET my_app
+            OUTPUT_SCRIPT deploy_script
+            NO_PLUGINS
+            NO_TRANSLATIONS
+            NO_UNSUPPORTED_PLATFORM_ERROR
+            DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
+            ${_my_app_deploy_extra_args}
+        )
+        unset(_my_app_deploy_extra_args)
+        install(SCRIPT "${deploy_script}")
+    endif()
 endif()
 
 if(BUILD_TESTING AND TARGET QmlTui::Runner)

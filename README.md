@@ -9,6 +9,7 @@ Click **[Use this template](https://github.com/qmltui/template/generate)** on Gi
 - **Dual `find_package` + `FetchContent` CMake setup** (`CMakeLists.txt` + `CMakePresets.json`) with unified `build/bin/` output for Windows DLLs and `qmltui-runner`.
 - **C++17 + QML wiring** (`src/AppController.{h,cpp}` exposed via `QML_ELEMENT` to `qml/Main.qml` using `QmlTui` and `QmlTui.Controls`).
 - **Headless `Runner` smoke test** (`tests/test_smoke.js`) integrated with CTest on a deterministic virtual clock (omitted automatically in release builds via `-DBUILD_TESTING=OFF`).
+- **LGPL-3.0 desktop & Yocto install setup** (`install()` + `qt_generate_deploy_qml_app_script()`, relocatable RPATHs, automatic QmlTui license notices, and auto-disabled desktop bundling when cross-compiling).
 - **WebAssembly support** via `qmltui_wasm_app()` (`xterm.js` browser bundle with zero code changes).
 - **Editor & formatting setup**: `qmlls` (`.qmlls.ini`), `clangd` (`compile_commands.json`), `Runner` JS completion (`jsconfig.json` + `.qmltui/qmltui-runner.d.ts`), `.vscode/`, `.clang-format`, and `.qmlformat.ini`.
 - **Cross-platform GitHub Actions CI** (`.github/workflows/ci.yml`) running build, `qmllint`, `ctest`, and multi-viewport `qmltui-runner --sweep` checks on Linux, macOS, and Windows (plus a manual WebAssembly job).
@@ -60,13 +61,19 @@ ctest --preset dev
 ./build/bin/qmltui-runner --clock virtual --sweep --idle-ms 300 --ruler --styled -- ./build/bin/my_app
 ```
 
-### 4. Production Release Build (No `Runner`)
+### 4. Production Release Build & LGPL-3.0 Deployment (No `Runner`)
 
 ```sh
 cmake --preset release
 cmake --build --preset release --parallel
-./build-release/bin/my_app
+cmake --install build-release --prefix dist
+./dist/bin/my_app
 ```
+
+On native Linux and Windows builds against shared Qt 6.8+, `cmake --install` stages a relocatable directory (`dist/bin/my_app`, `dist/bin/qt.conf`, shared `QmlTui` and Qt libraries, `dist/qml/QmlTui/`, and `dist/share/licenses/`).
+
+- Pass `-DMY_APP_DEPLOY_RUNTIME=OFF` when packaging against system-installed Qt/QmlTui (cross-compiled builds such as Yocto disable runtime bundling automatically).
+- On **macOS**, Qt skips automatic framework copying for non-bundle CLI executables (while still installing `dist/bin/my_app`, `dist/qml/QmlTui/`, and licenses); see the [Deployment & LGPL-3.0 Compliance Guide](https://qmltui.github.io/guides/deployment) for the macOS framework staging script and LGPL compliance checklist.
 
 ### 5. Use an Installed QmlTui Package or Local Checkout (Optional)
 
@@ -105,6 +112,7 @@ set_source_files_properties(qml/StatusBar.qml PROPERTIES
 - [Build & CMake Configuration](https://qmltui.github.io/build-configuration)
 - [Editor & IDE Setup](https://qmltui.github.io/guides/editor-setup)
 - [Testing & Recording with Runner](https://qmltui.github.io/guides/testing)
+- [Deployment & LGPL-3.0 Compliance](https://qmltui.github.io/guides/deployment)
 - [Agentic Development Loop](https://qmltui.github.io/guides/agentic-development)
 
 ## License
